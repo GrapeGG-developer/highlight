@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Gradle assemble (app + gsp)
+        run: |
+          gradle :app:assembleRelease :gsp:assembleRelease
+
+      - name: Подготовка артефактов
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/Highlight-${GITHUB_REF_NAME}-release.apk
+          cp gsp/build/outputs/apk/release/gsp-release.apk out/GSP-${GITHUB_REF_NAME}-release.apk
+          cd out && sha256sum *.apk > SHA256SUMS.txt
+
+      - name: GitHub Release "files"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" out/*.apk out/SHA256SUMS.txt \
+            --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "Автосборка CI"
+
+      - name: HF-зеркало
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 -m pip install -q huggingface_hub || true
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          for f in os.listdir("out"):
+              api.upload_file(path_or_fileobj=f"out/{f}", path_in_repo=f,
+                              repo_id="fdsdfsfds/highlight", repo_type="dataset")
+          print("HF mirror OK")
+          PY
+
+      - name: Строка версии в Turso
+        env:
+          TURSO_JWT: ${{ secrets.TURSO_JWT }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = "https://samsa-grapegg-developer.aws-eu-west-1.turso.io/v2/pipeline"
+          ver = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          sql = f"INSERT INTO highlight_versions (version, build, url, notes, created_at) VALUES ('{ver}', 0, 'https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/files/', 'CI', 0)"
+          body = json.dumps({"requests":[{"type":"execute","stmt":{"sql":sql}},{"type":"close"}]}).encode()
+          req = urllib.request.Request(url, data=body, headers={"Authorization":"Bearer "+os.environ["TURSO_JWT"],"Content-Type":"application/json"})
+          urllib.request.urlopen(req, timeout=30)
+          print("Turso OK")
+          PY
