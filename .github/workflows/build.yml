@@ -41,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" out/* \
-            --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "V1.0.0.0-Build 1 «Рождение» · автосборка CI"
+            --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "Автосборка CI"
 
       - name: HF-зеркало
         continue-on-error: true

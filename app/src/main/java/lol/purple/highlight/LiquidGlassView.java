@@ -11,28 +11,27 @@ import android.graphics.Shader;
 import android.view.View;
 
 /**
- * LIQUID GLASS — мягкое стекло (стиль HyperOS 4):
- * полупрозрачный градиент, верхний блик-«шёлк», внутренний штрих, лёгкая тень.
- * Реальное размытие фона включается на уровне окна (setBlurBehindRadius, API 31+),
- * здесь — визуальный слой стекла.
+ * Стиль «Кромка» — вертикальная тёмная стеклянная плашка с акцентной светящейся гранью.
+ * БЕЗ размытия (на MIUI/HyperOS blur-behind накрывает весь экран — НЕ использовать!).
  */
 public class LiquidGlassView extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint spec = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
     private float radiusDp = 18f;
+    private int accent = Color.parseColor("#6FC8FF");
 
     public LiquidGlassView(Context c) {
         super(c);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeWidth(dp(1));
-        stroke.setColor(Color.argb(46, 255, 255, 255));
-        setElevation(dp(8));
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(dp(1.2f));
+        edge.setColor(Color.argb(60, 255, 255, 255));
     }
 
     public void setRadiusDp(float r) { radiusDp = r; invalidate(); }
+    public void setAccent(int color) { accent = color; invalidate(); }
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -41,18 +40,20 @@ public class LiquidGlassView extends View {
         path.reset();
         path.addRoundRect(rect, r, r, Path.Direction.CW);
 
-        // базовый градиент стекла: сверху чуть светлее
+        // тёмная основа: сверху чуть светлее
         fill.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                Color.argb(64, 255, 255, 255), Color.argb(26, 255, 255, 255), Shader.TileMode.CLAMP));
+                Color.argb(228, 22, 18, 32), Color.argb(236, 12, 10, 18), Shader.TileMode.CLAMP));
         canvas.drawPath(path, fill);
 
-        // верхний блик (шёлковая полоса)
-        spec.setShader(new LinearGradient(0, rect.top, 0, rect.top + rect.height() * 0.45f,
-                Color.argb(56, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP));
-        canvas.drawPath(path, spec);
+        // акцентная светящаяся грань (левая внутренняя)
+        glow.setShader(new LinearGradient(rect.left, 0, rect.left + rect.width() * 0.42f, 0,
+                Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                Color.argb(0, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                Shader.TileMode.CLAMP));
+        canvas.drawPath(path, glow);
 
-        // внутренний штрих контура
-        canvas.drawPath(path, stroke);
+        // тонкий контур
+        canvas.drawPath(path, edge);
     }
 
     private float dp(float v) { return v * getResources().getDisplayMetrics().density; }

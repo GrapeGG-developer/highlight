@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,7 +18,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Настройки Highlight: разрешения, калибровка островка, карточки, GSP, обновления. */
+/** Настройки Highlight: разрешения, калибровка бокового островка, карточки, обновления. */
 public class MainActivity extends Activity {
     private Prefs prefs;
 
@@ -26,19 +27,21 @@ public class MainActivity extends Activity {
         super.onCreate(s);
         prefs = new Prefs(this);
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFF121018);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(48, 64, 48, 64);
+        body.setPadding(dp(20), dp(28), dp(20), dp(40));
         scroll.addView(body);
 
         body.addView(head("Highlight"));
-        body.addView(sub("Динамический островок · Liquid Glass · Poco X8 Pro Max"));
+        body.addView(sub("Островок «Кромка» · Liquid Glass · Poco X8 Pro Max / X3 Pro"));
 
         body.addView(head("Разрешения"));
         body.addView(btn("Поверх других окон (обязательно)", v -> startActivity(
                 new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
         if (Build.VERSION.SDK_INT >= 33)
             body.addView(btn("Уведомления", v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1)));
+        body.addView(sub("На MIUI/HyperOS также включите «Показывать всплывающие окна» в настройках приложения."));
 
         body.addView(head("Островок"));
         body.addView(btn(IslandService.running ? "Выключить островок" : "Включить островок", v -> {
@@ -46,10 +49,13 @@ public class MainActivity extends Activity {
             else startForegroundService(new Intent(this, IslandService.class));
             recreate();
         }));
-        body.addView(seek("Отступ сверху (dp)", (int) prefs.offsetY(), 0, 80, val -> prefs.setOffsetY(val)));
-        body.addView(seek("Сдвиг по X (dp)", (int) prefs.offsetX() + 100, -100, 100, val -> prefs.setOffsetX(val - 100)));
-        body.addView(seek("Ширина пилюли (dp)", (int) prefs.pillW(), 60, 300, val -> prefs.setPillW(val)));
-        body.addView(seek("Высота пилюли (dp)", (int) prefs.pillH(), 24, 60, val -> prefs.setPillH(val)));
+        body.addView(btn(prefs.side() == 1 ? "Сторона: левый край" : "Сторона: правый край", v -> {
+            prefs.setSide(prefs.side() == 1 ? 0 : 1);
+            recreate();
+        }));
+        body.addView(seek("Отступ от края (dp)", (int) prefs.margin(), 0, 40, prefs::setMargin));
+        body.addView(seek("Длина пилюли (dp)", (int) prefs.len(), 80, 320, prefs::setLen));
+        body.addView(seek("Толщина пилюли (dp)", (int) prefs.thick(), 26, 64, prefs::setThick));
 
         body.addView(head("Карточки"));
         for (lol.purple.highlight.cards.Card c : new lol.purple.highlight.cards.CardRegistry().all()) {
@@ -74,7 +80,7 @@ public class MainActivity extends Activity {
         v.setTypeface(Typeface.DEFAULT_BOLD);
         v.setTextColor(0xFF6FC8FF);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = 44;
+        lp.topMargin = dp(26);
         v.setLayoutParams(lp);
         return v;
     }
@@ -84,6 +90,9 @@ public class MainActivity extends Activity {
         v.setText(t);
         v.setTextSize(13);
         v.setTextColor(Color.argb(190, 255, 255, 255));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        v.setLayoutParams(lp);
         return v;
     }
 
@@ -93,21 +102,24 @@ public class MainActivity extends Activity {
         v.setTextSize(15);
         v.setTextColor(Color.WHITE);
         v.setGravity(Gravity.CENTER_VERTICAL);
-        v.setMinHeight(110);
-        v.setBackgroundColor(Color.argb(26, 255, 255, 255));
+        v.setMinHeight(dp(48));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.argb(22, 255, 255, 255));
+        bg.setCornerRadius(dp(14));
+        v.setBackground(bg);
         v.setOnClickListener(l);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = 12;
+        lp.topMargin = dp(8);
         v.setLayoutParams(lp);
         return v;
     }
 
-    private View seek(String label, int start, int min, int max, IntCb cb) {
+    private View seek(String label, int start, int min, int max, FloatCb cb) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(0, 16, 0, 8);
+        l.setPadding(0, dp(8), 0, dp(2));
         TextView t = new TextView(this);
-        t.setText(label);
+        t.setText(label + ": " + start);
         t.setTextSize(13);
         t.setTextColor(Color.argb(190, 255, 255, 255));
         SeekBar sb = new SeekBar(this);
@@ -126,5 +138,6 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    interface IntCb { void call(int v); }
+    interface FloatCb { void call(float v); }
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 }

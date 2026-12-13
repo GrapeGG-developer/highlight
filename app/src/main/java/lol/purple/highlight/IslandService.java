@@ -16,14 +16,15 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import lol.purple.highlight.cards.Card;
 import lol.purple.highlight.cards.CardRegistry;
 
 /**
- * Островок: overlay-пилюля над фронтальной камерой (по центру сверху).
- * Тап — раскрыть панель карточек. Свайп влево/вправо (по панели) — смена карточки.
+ * Островок «Кромка»: вертикальная пилюля у БОКОВОГО края экрана.
+ * - Касания МИМО пилюли проходят в приложения ниже (FLAG_NOT_TOUCH_MODAL) — экран НЕ блокируется.
+ * - БЕЗ размытия (на MIUI/HyperOS blur-behind накрывает весь экран).
+ * - Тап — раскрыть карточку. Свайп ВВЕРХ/ВНИЗ по раскрытой панели — смена карточки.
  */
 public class IslandService extends Service {
     public static boolean running = false;
@@ -31,7 +32,7 @@ public class IslandService extends Service {
     private WindowManager wm;
     private FrameLayout root;
     private LiquidGlassView glass;
-    private TextView pillText;
+    private VerticalTextView pillText;
     private LinearLayout panel;
     private Prefs prefs;
     private CardRegistry cards;
@@ -71,17 +72,18 @@ public class IslandService extends Service {
         root = new FrameLayout(this);
 
         glass = new LiquidGlassView(this);
-        glass.setRadiusDp(prefs.pillH() / 2f);
+        glass.setRadiusDp(prefs.thick() / 2f);
 
-        pillText = new TextView(this);
+        pillText = new VerticalTextView(this);
         pillText.setTextColor(Color.WHITE);
-        pillText.setTextSize(13);
+        pillText.setTextSize(12);
         pillText.setTypeface(Typeface.DEFAULT_BOLD);
         pillText.setGravity(Gravity.CENTER);
         pillText.setText(current().compact(this));
 
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
         panel.setVisibility(View.GONE);
 
         root.addView(glass);
@@ -89,13 +91,14 @@ public class IslandService extends Service {
         root.addView(panel);
 
         root.setOnTouchListener(new View.OnTouchListener() {
-            float x0;
+            float y0;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_DOWN) { x0 = e.getX(); return true; }
+                float d = getResources().getDisplayMetrics().density;
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { y0 = e.getY(); return true; }
                 if (e.getAction() == MotionEvent.ACTION_UP) {
-                    float dx = e.getX() - x0;
-                    if (expanded && Math.abs(dx) > 60 * d) {
-                        cardIdx = (cardIdx + (dx < 0 ? 1 : cards.all().size() - 1)) % cards.all().size();
+                    float dy = e.getY() - y0;
+                    if (expanded && Math.abs(dy) > 60 * d) {
+                        cardIdx = (cardIdx + (dy < 0 ? 1 : cards.all().size() - 1)) % cards.all().size();
                         prefs.setLastCard(cardIdx);
                         renderPanel();
                     } else {
@@ -108,19 +111,28 @@ public class IslandService extends Service {
             }
         });
 
-        // позиция: центр по X + смещение, верх + отступ (Poco X8 Pro Max: фронталка по центру)
-        int w = (int) (prefs.pillW() * d), h = (int) (prefs.pillH() * d);
+        // окно СТРОГО по размеру пилюли: чужие касания проходят насквозь
+        root.setLayoutParams(new FrameLayout.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT));
+        wm.addView(root, makeParams());
+    }
+
+    private WindowManager.LayoutParams makeParams() {
+        float d = getResources().getDisplayMetrics().density;
+        int w = expanded ? (int) (230 * d) : (int) (prefs.thick() * d);
+        int h = expanded ? (int) (300 * d) : (int) (prefs.len() * d);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, h,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | (Build.VERSION.SDK_INT >= 31 ? WindowManager.LayoutParams.FLAG_BLUR_BEHIND : 0),
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
-        if (Build.VERSION.SDK_INT >= 31) lp.setBlurBehindRadius((int) (24 * d));
-        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = (int) (prefs.offsetY() * d);
-        lp.x = (int) (prefs.offsetX() * d);
-        wm.addView(root, lp);
+        lp.gravity = (prefs.side() == 1 ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+        lp.x = (int) (prefs.margin() * d);
+        return lp;
+    }
+
+    private void relayout() {
+        if (root != null && root.getWindowToken() != null) wm.updateViewLayout(root, makeParams());
     }
 
     private Card current() {
@@ -132,14 +144,16 @@ public class IslandService extends Service {
             panel.setVisibility(View.GONE);
             pillText.setVisibility(View.VISIBLE);
             pillText.setText(current().compact(this));
-            glass.setRadiusDp(prefs.pillH() / 2f);
+            glass.setRadiusDp(prefs.thick() / 2f);
+            relayout();
             return;
         }
         pillText.setVisibility(View.GONE);
         panel.setVisibility(View.VISIBLE);
         panel.removeAllViews();
         panel.addView(current().expanded(this));
-        glass.setRadiusDp(22f);
+        glass.setRadiusDp(20f);
+        relayout();
     }
 
     @Override
