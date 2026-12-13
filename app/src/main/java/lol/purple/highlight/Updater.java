@@ -37,14 +37,15 @@ public class Updater {
                 while ((line = r.readLine()) != null) sb.append(line);
                 r.close();
                 String body = sb.toString();
-                String tag = extract(body, "tag_name");       // напр. v0.2.0.2
+                String tag = extract(body, "tag_name");       // напр. v1.1.0.0
                 String apk = extract(body, "browser_download_url");
                 if (tag == null || apk == null || !apk.endsWith(".apk")) {
                     if (toastIfNone) act.runOnUiThread(() -> Toast.makeText(act, "Обновлений нет", Toast.LENGTH_SHORT).show());
                     return;
                 }
-                int remote = parseBuild(tag);
-                if (remote > VERSION_CODE) download(apk);
+                // версии сравниваем строками (формат X.X.X.X единообразен)
+                String remote = tag.replace("v", "").trim();
+                if (remote.compareTo(VERSION_NAME) > 0) download(apk);
                 else if (toastIfNone) act.runOnUiThread(() -> Toast.makeText(act, "У вас последняя версия", Toast.LENGTH_SHORT).show());
             } catch (Exception e) {
                 if (toastIfNone) act.runOnUiThread(() -> Toast.makeText(act, "Ошибка проверки: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -70,10 +71,4 @@ public class Updater {
         return (c1 < 0 || c2 < 0) ? null : json.substring(c1 + 1, c2);
     }
 
-    private static int parseBuild(String tag) {
-        try {
-            String[] p = tag.replace("v", "").split("\\.");
-            return Integer.parseInt(p[p.length - 1]);
-        } catch (Exception e) { return -1; }
-    }
 }

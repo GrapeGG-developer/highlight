@@ -36,6 +36,7 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "Автосборка CI"
 
       - name: HF-зеркало
+        continue-on-error: true
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -51,6 +52,7 @@ jobs:
           PY
 
       - name: Строка версии в Turso
+        continue-on-error: true
         env:
           TURSO_JWT: ${{ secrets.TURSO_JWT }}
         run: |
