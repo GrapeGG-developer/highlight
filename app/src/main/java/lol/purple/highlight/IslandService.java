@@ -11,7 +11,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -27,13 +26,19 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 import lol.purple.highlight.cards.Card;
 import lol.purple.highlight.cards.CardRegistry;
 
 /**
- * Островок v2 «Корона»: живёт всегда, показывается только при событиях.
- * Анимации появления/скрытия, тап → раскрытие, свайп → смена карточки.
- * БЕЗ размытия (MIUI-урок!), окно строго по размеру, касания проходят насквозь.
+ * Островок «Корона» v2.1 «Якорь»:
+ * — события: появляется с анимацией, скрывается сам;
+ * — ПОСТОЯННЫЙ РЕЖИМ (тумблер): островок всегда виден (живые часы/батарея);
+ * — стабильность: защита от падений, восстановление после убийства, безопасные цвета.
+ * БЕЗ размытия (MIUI-урок!), окно по размеру, касания проходят насквозь.
  */
 public class IslandService extends Service {
     public static boolean running = false;
@@ -50,14 +55,20 @@ public class IslandService extends Service {
     private boolean expanded = false, visible = false;
     private String currentTag = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
-    private Runnable hideJob, tickJob;
+    private Runnable hideJob;
 
-    /** Показать событие в островке. */
+    /** Показать событие в островке (безопасно). */
     public static void show(Context c, String t, String x, int iconRes, String color, long autoHideMs, String tag) {
-        Intent i = new Intent(c, IslandService.class);
-        i.putExtra("t", t); i.putExtra("x", x); i.putExtra("icon", iconRes);
-        i.putExtra("color", color); i.putExtra("hide", autoHideMs); i.putExtra("tag", tag);
-        c.startForegroundService(i);
+        try {
+            Intent i = new Intent(c, IslandService.class);
+            i.putExtra("t", t == null ? "" : t);
+            i.putExtra("x", x == null ? "" : x);
+            i.putExtra("icon", iconRes);
+            i.putExtra("color", color == null ? "#6FC8FF" : color);
+            i.putExtra("hide", autoHideMs);
+            i.putExtra("tag", tag);
+            c.startForegroundService(i);
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -68,10 +79,12 @@ public class IslandService extends Service {
         cards = new CardRegistry();
         cardIdx = prefs.lastCard();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        if (Build.VERSION.SDK_INT >= 34)
-            startForeground(1, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        else
-            startForeground(1, notification());
+        try {
+            if (Build.VERSION.SDK_INT >= 34)
+                startForeground(1, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else
+                startForeground(1, notification());
+        } catch (Exception ignored) {}
         buildView();
         TriggerEngine.start(this);
     }
@@ -79,20 +92,19 @@ public class IslandService extends Service {
     private Notification notification() {
         String ch = "island";
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26)
+        if (Build.VERSION.SDK_INT >= 26 && nm != null)
             nm.createNotificationChannel(new NotificationChannel(ch, "Островок", NotificationManager.IMPORTANCE_MIN));
         return new Notification.Builder(this, ch)
                 .setSmallIcon(R.drawable.ic_update)
                 .setContentTitle("Highlight")
-                .setContentText("Островок готов к событиям")
+                .setContentText(prefs != null && prefs.alwaysOn() ? "Островок активен постоянно" : "Островок готов к событиям")
                 .setOngoing(true)
                 .build();
     }
 
     private void buildView() {
-        float d = getResources().getDisplayMetrics().density;
+        float d = d();
         root = new FrameLayout(this);
-
         glass = new LiquidGlassView(this);
         glass.setRadiusDp(24);
 
@@ -104,7 +116,6 @@ public class IslandService extends Service {
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams((int)(28*d), (int)(28*d));
         ilp.rightMargin = (int)(10*d);
         icon.setLayoutParams(ilp);
-        LinearLayout.LayoutParams col = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout txtCol = new LinearLayout(this);
         txtCol.setOrientation(LinearLayout.VERTICAL);
         title = new TextView(this);
@@ -113,7 +124,8 @@ public class IslandService extends Service {
         text.setTextSize(11); text.setTextColor(Color.argb(210,255,255,255));
         text.setMaxLines(1);
         txtCol.addView(title); txtCol.addView(text);
-        row.addView(icon); row.addView(txtCol, col);
+        row.addView(icon);
+        row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -132,46 +144,51 @@ public class IslandService extends Service {
         root.setOnTouchListener(new View.OnTouchListener() {
             float x0, y0;
             @Override public boolean onTouch(View v, MotionEvent e) {
-                float d = getResources().getDisplayMetrics().density;
-                if (e.getAction() == MotionEvent.ACTION_DOWN) { x0 = e.getX(); y0 = e.getY(); return true; }
-                if (e.getAction() == MotionEvent.ACTION_UP) {
-                    float dx = e.getX() - x0, dy = e.getY() - y0;
-                    if (Math.abs(dx) > 56*d || Math.abs(dy) > 56*d) {
-                        int dir = (Math.abs(dx) > Math.abs(dy)) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1);
-                        cardIdx = (cardIdx + dir + cards.all().size()) % cards.all().size();
-                        prefs.setLastCard(cardIdx);
-                        if (prefs.vibOn()) SoundFx.hapticTick(IslandService.this);
-                        render();
-                    } else {
-                        if (!expanded && currentTag != null && currentTag.startsWith("update:")) {
-                            Updater.onTap(IslandService.this, currentTag);
-                            animateOut();
-                            return true;
+                try {
+                    float dd = d();
+                    if (e.getAction() == MotionEvent.ACTION_DOWN) { x0 = e.getX(); y0 = e.getY(); return true; }
+                    if (e.getAction() == MotionEvent.ACTION_UP) {
+                        float dx = e.getX() - x0, dy = e.getY() - y0;
+                        if (Math.abs(dx) > 56*dd || Math.abs(dy) > 56*dd) {
+                            int dir = (Math.abs(dx) > Math.abs(dy)) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1);
+                            int n = Math.max(1, cards.all().size());
+                            cardIdx = ((cardIdx + dir) % n + n) % n;
+                            prefs.setLastCard(cardIdx);
+                            if (prefs.vibOn()) SoundFx.hapticTick(IslandService.this);
+                            render();
+                        } else {
+                            if (!expanded && currentTag != null && currentTag.startsWith("update:")) {
+                                Updater.onTap(IslandService.this, currentTag);
+                                if (!prefs.alwaysOn()) animateOut();
+                                return true;
+                            }
+                            expanded = !expanded;
+                            if (prefs.vibOn()) SoundFx.hapticPop(IslandService.this);
+                            if (prefs.soundOn()) { if (expanded) SoundFx.show(); else SoundFx.hide(); }
+                            render();
                         }
-                        expanded = !expanded;
-                        if (prefs.vibOn()) SoundFx.hapticPop(IslandService.this);
-                        if (prefs.soundOn()) { if (expanded) SoundFx.show(); else SoundFx.hide(); }
-                        render();
+                        return true;
                     }
-                    return true;
-                }
+                } catch (Exception ignored) {}
                 return false;
             }
         });
 
-        // начинаем невидимыми: островок живёт, но ждёт событий
         root.setVisibility(View.GONE);
-        wm.addView(root, makeParams());
+        try { wm.addView(root, makeParams()); } catch (Exception ignored) {}
         startTicker();
+
+        // постоянный режим — показываем сразу
+        if (prefs.alwaysOn()) postIdle();
     }
 
     private WindowManager.LayoutParams makeParams() {
-        float d = getResources().getDisplayMetrics().density;
+        float d = d();
         int pos = prefs.pos();
         int w, h;
         if (expanded) { w = (int)(300*d); h = (int)(272*d); }
-        else if (pos >= 3) { w = (int)(48*d); h = (int)(170*d); }   // боковой вертикальный
-        else { w = (int)(250*d); h = (int)(50*d); }                  // верхний горизонтальный
+        else if (pos >= 3) { w = (int)(48*d); h = (int)(170*d); }
+        else { w = (int)(250*d); h = (int)(50*d); }
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -189,102 +206,154 @@ public class IslandService extends Service {
     }
 
     private void render() {
-        boolean side = prefs.pos() >= 3 && !expanded;
-        row.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        panel.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        if (expanded) {
-            panel.removeAllViews();
-            Card c = current();
-            ImageView iv = new ImageView(this);
-            iv.setImageResource(c.iconRes());
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int)(44*d()), (int)(44*d()));
-            lp.gravity = Gravity.CENTER_HORIZONTAL;
-            iv.setLayoutParams(lp);
-            panel.addView(iv);
-            panel.addView(current().expanded(this));
-            panel.addView(panelHint);
-        } else {
-            glass.setRadiusDp(side ? 24 : 25);
-        }
-        if (root.getWindowToken() != null) wm.updateViewLayout(root, makeParams());
+        try {
+            boolean side = prefs.pos() >= 3 && !expanded;
+            row.setVisibility(expanded ? View.GONE : View.VISIBLE);
+            panel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            if (expanded) {
+                panel.removeAllViews();
+                Card c = current();
+                ImageView iv = new ImageView(this);
+                iv.setImageResource(c.iconRes());
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int)(44*d()), (int)(44*d()));
+                lp.gravity = Gravity.CENTER_HORIZONTAL;
+                iv.setLayoutParams(lp);
+                panel.addView(iv);
+                panel.addView(c.expanded(this));
+                panel.addView(panelHint);
+            } else {
+                glass.setRadiusDp(side ? 24 : 25);
+            }
+            if (root != null && root.getWindowToken() != null) wm.updateViewLayout(root, makeParams());
+        } catch (Exception ignored) {}
     }
 
     private float d() { return getResources().getDisplayMetrics().density; }
 
-    private Card current() { return cards.all().get(cardIdx % cards.all().size()); }
+    private Card current() {
+        try { return cards.all().get(((cardIdx % cards.all().size()) + cards.all().size()) % cards.all().size()); }
+        catch (Exception e) { return cards.all().get(0); }
+    }
+
+    /** Состояние «постоянного островка»: живые часы + батарея. */
+    private void postIdle() {
+        try {
+            visible = true;
+            currentTag = null;
+            icon.setImageResource(R.drawable.ic_clock);
+            title.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+            text.setText("Готов к событиям");
+            root.setVisibility(View.VISIBLE);
+            root.setAlpha(1f);
+            root.setTranslationX(0); root.setTranslationY(0);
+            root.setScaleX(1f); root.setScaleY(1f);
+            if (root.getWindowToken() != null) wm.updateViewLayout(root, makeParams());
+        } catch (Exception ignored) {}
+    }
 
     @Override
     public int onStartCommand(Intent i, int flags, int id) {
-        if (i != null && i.hasExtra("t")) {
-            final String t = i.getStringExtra("t");
-            final String x = i.getStringExtra("x");
-            final int ic = i.getIntExtra("icon", R.drawable.ic_star);
-            final String color = i.getStringExtra("color");
-            final long hideMs = i.getLongExtra("hide", prefs.showMs());
-            currentTag = i.getStringExtra("tag");
-            icon.setImageResource(ic);
-            title.setText(t);
-            text.setText(x == null ? "" : x);
-            if (color != null) glass.setAccent(Color.parseColor(color));
-            animateIn();
-            if (prefs.soundOn()) SoundFx.show();
-            if (prefs.vibOn()) SoundFx.hapticPop(this);
-            if (hideJob != null) tick.removeCallbacks(hideJob);
-            hideJob = () -> { if (!expanded) animateOut(); };
-            tick.postDelayed(hideJob, hideMs);
-        }
+        try {
+            if (i != null && i.hasExtra("t")) {
+                final String t = i.getStringExtra("t");
+                final String x = i.getStringExtra("x");
+                final int ic = i.getIntExtra("icon", R.drawable.ic_star);
+                final String color = i.getStringExtra("color");
+                final long hideMs = i.getLongExtra("hide", prefs.showMs());
+                currentTag = i.getStringExtra("tag");
+                icon.setImageResource(ic);
+                title.setText(t);
+                text.setText(x == null ? "" : x);
+                try { glass.setAccent(Color.parseColor(color)); } catch (Exception e) { glass.setAccent(Color.parseColor("#6FC8FF")); }
+                animateIn();
+                if (prefs.soundOn()) SoundFx.show();
+                if (prefs.vibOn()) SoundFx.hapticPop(this);
+                if (hideJob != null) tick.removeCallbacks(hideJob);
+                hideJob = () -> {
+                    if (!expanded) {
+                        if (prefs.alwaysOn()) postIdle();
+                        else animateOut();
+                    }
+                };
+                tick.postDelayed(hideJob, hideMs);
+            } else if (prefs.alwaysOn() && !visible) {
+                postIdle();
+            }
+        } catch (Exception ignored) {}
         return START_STICKY;
     }
 
     private void animateIn() {
-        boolean side = prefs.pos() >= 3;
-        visible = true;
-        root.setVisibility(View.VISIBLE);
-        root.setAlpha(0f);
-        if (side) root.setTranslationX(prefs.pos() == 3 ? -120 : 120);
-        else root.setTranslationY(-90);
-        root.setScaleX(0.85f); root.setScaleY(0.85f);
-        root.animate().alpha(1f).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
-                .setDuration(320).setInterpolator(new OvershootInterpolator(1.15f)).start();
+        try {
+            boolean side = prefs.pos() >= 3;
+            root.animate().cancel();
+            visible = true;
+            root.setVisibility(View.VISIBLE);
+            root.setAlpha(0f);
+            if (side) root.setTranslationX(prefs.pos() == 3 ? -120 : 120);
+            else root.setTranslationY(-90);
+            root.setScaleX(0.85f); root.setScaleY(0.85f);
+            root.animate().alpha(1f).translationX(0).translationY(0).scaleX(1f).scaleY(1f)
+                    .setDuration(320).setInterpolator(new OvershootInterpolator(1.15f)).start();
+        } catch (Exception ignored) {}
     }
 
     private void animateOut() {
-        if (!visible) return;
-        visible = false;
-        expanded = false;
-        boolean side = prefs.pos() >= 3;
-        if (prefs.soundOn()) SoundFx.hide();
-        root.animate().alpha(0f)
-                .translationY(side ? 0 : -70).translationX(side ? (prefs.pos() == 3 ? -100 : 100) : 0)
-                .scaleX(0.88f).scaleY(0.88f)
-                .setDuration(240).setListener(new AnimatorListenerAdapter() {
-                    @Override public void onAnimationEnd(Animator a) {
-                        if (!visible) { root.setVisibility(View.GONE); render(); }
-                    }
-                }).start();
+        try {
+            if (!visible) return;
+            visible = false;
+            expanded = false;
+            boolean side = prefs.pos() >= 3;
+            if (prefs.soundOn()) SoundFx.hide();
+            root.animate().cancel();
+            root.animate().alpha(0f)
+                    .translationY(side ? 0 : -70).translationX(side ? (prefs.pos() == 3 ? -100 : 100) : 0)
+                    .scaleX(0.88f).scaleY(0.88f)
+                    .setDuration(240).setListener(new AnimatorListenerAdapter() {
+                        @Override public void onAnimationEnd(Animator a) {
+                            if (!visible && !prefs.alwaysOn()) {
+                                root.setVisibility(View.GONE);
+                                render();
+                            } else if (prefs.alwaysOn()) {
+                                postIdle();
+                            }
+                        }
+                    }).start();
+        } catch (Exception ignored) {}
     }
 
-    /** Реалтайм: обновление контента раз в секунду, пока островок виден. */
+    /** Реалтайм: часы/батарея раз в секунду, пока островок виден. */
     private void startTicker() {
-        tickJob = new Runnable() {
+        tick.post(new Runnable() {
             @Override public void run() {
-                if (visible && !expanded) {
-                    Card c = current();
-                    text.setText(c.compact(IslandService.this));
-                    title.setText(c.title());
-                    icon.setImageResource(c.iconRes());
-                }
+                try {
+                    if (visible && !expanded) {
+                        if (currentTag == null && prefs.alwaysOn()) {
+                            title.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+                            text.setText(current().compact(IslandService.this) + " · готов");
+                        }
+                    }
+                } catch (Exception ignored) {}
                 tick.postDelayed(this, 1000);
             }
-        };
-        tick.post(tickJob);
+        });
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // перезапуск, если систему убили (стабильность)
+        try {
+            if (prefs.alwaysOn() || prefs.eventRestart())
+                startForegroundService(new Intent(this, IslandService.class));
+        } catch (Exception ignored) {}
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
     public void onDestroy() {
         running = false;
         tick.removeCallbacksAndMessages(null);
-        if (root != null) wm.removeView(root);
+        try { if (root != null) wm.removeView(root); } catch (Exception ignored) {}
         super.onDestroy();
     }
 

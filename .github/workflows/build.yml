@@ -27,13 +27,16 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" >/dev/null 2>&1 || true
 
-      - name: Gradle assemble
-        run: gradle :app:assembleRelease
+      - name: Gradle assemble (app + gsp)
+        env:
+          GSP_DB_JWT: ${{ secrets.TURSO_JWT }}
+        run: gradle :app:assembleRelease :gsp:assembleRelease
 
       - name: Подготовка артефактов
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/Highlight-${GITHUB_REF_NAME}-release.apk
+          cp gsp/build/outputs/apk/release/gsp-release.apk out/GSP-${GITHUB_REF_NAME}-release.apk
           cd out && sha256sum *.apk > SHA256SUMS.txt
 
       - name: GitHub Release "files"

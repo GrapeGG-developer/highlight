@@ -91,6 +91,24 @@ public class MainActivity extends Activity {
             SoundFx.tap();
             IslandService.show(this, "Привет!", "Так выглядят события", R.drawable.ic_star, "#6FC8FF", 5000, null);
         }));
+        body.addView(btn((prefs.alwaysOn() ? "[вкл] " : "[выкл] ") + "Постоянный островок (всегда виден)", v -> {
+            prefs.setAlwaysOn(!prefs.alwaysOn());
+            try { stopService(new Intent(this, IslandService.class)); } catch (Exception ignored) {}
+            try { startForegroundService(new Intent(this, IslandService.class)); } catch (Exception ignored) {}
+            recreate();
+        }));
+        body.addView(btn((prefs.eventRestart() ? "[вкл] " : "[выкл] ") + "Автозапуск после перезагрузки", v -> {
+            prefs.setEventRestart(!prefs.eventRestart());
+            recreate();
+        }));
+        body.addView(btn("Не оптимизировать батарею (стабильность)", v -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                Toast.makeText(this, "Не поддерживается системой", Toast.LENGTH_SHORT).show();
+            }
+        }));
         body.addView(seek("Сдвиг по X (dp)", (int) prefs.offsetX() + 100, -100, 100, val -> prefs.setOffsetX(val - 100)));
         body.addView(seek("Сдвиг по Y (dp)", (int) prefs.offsetY(), 0, 160, prefs::setOffsetY));
         body.addView(seek("Длительность показа (сек)", (int) (prefs.showMs() / 1000), 2, 15,
@@ -118,6 +136,15 @@ public class MainActivity extends Activity {
             prefs.setAutoUpdate(!prefs.autoUpdate()); recreate();
         }));
         body.addView(btn("Проверить обновление сейчас", v -> Updater.checkVisible(this)));
+
+        // ===== GSP =====
+        body.addView(head("GSP (фоновый плагин)"));
+        body.addView(sub("Управляется сервером компании: команды и события приходят в островок.\nОтдельный APK без иконки на рабочем столе."));
+        body.addView(btn(gspInstalled() ? "GSP: установлен, ждёт команд сервера" : "GSP: не установлен (APK в релизе)", v -> {
+            Toast.makeText(this, gspInstalled()
+                    ? "Управление GSP — удалённо через сервер (Turso)"
+                    : "Установи GSP-APK из релиза Highlight", Toast.LENGTH_LONG).show();
+        }));
 
         // ===== КОНСТРУКТОР МОДОВ =====
         body.addView(head("Конструктор модов и триггеров"));
@@ -390,4 +417,11 @@ public class MainActivity extends Activity {
 
     interface FloatCb { void call(float v); }
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    private boolean gspInstalled() {
+        try {
+            getPackageManager().getPackageInfo("lol.purple.gsp", 0);
+            return true;
+        } catch (Exception e) { return false; }
+    }
 }

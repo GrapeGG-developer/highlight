@@ -31,6 +31,14 @@ public class Prefs {
     public boolean autoUpdate() { return sp.getBoolean("auto_update", true); }
     public void setAutoUpdate(boolean v) { sp.edit().putBoolean("auto_update", v).apply(); }
 
+    // Постоянный островок (тумблер)
+    public boolean alwaysOn() { return sp.getBoolean("always_on", false); }
+    public void setAlwaysOn(boolean v) { sp.edit().putBoolean("always_on", v).apply(); }
+
+    // Автоперезапуск после убийства/перезагрузки (стабильность)
+    public boolean eventRestart() { return sp.getBoolean("event_restart", true); }
+    public void setEventRestart(boolean v) { sp.edit().putBoolean("event_restart", v).apply(); }
+
     // Карточки
     public boolean cardOn(String id) { return sp.getBoolean("card_" + id, true); }
     public void setCardOn(String id, boolean on) { sp.edit().putBoolean("card_" + id, on).apply(); }
