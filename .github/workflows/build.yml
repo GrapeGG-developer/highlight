@@ -15,25 +15,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Gradle assemble (app + gsp)
+      # Android SDK уже есть на раннере ($ANDROID_HOME); ставим недостающие пакеты
+      - name: Android SDK packages
         run: |
-          gradle :app:assembleRelease :gsp:assembleRelease
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" >/dev/null 2>&1 || true
+
+      - name: Gradle assemble
+        run: gradle :app:assembleRelease
 
       - name: Подготовка артефактов
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/Highlight-${GITHUB_REF_NAME}-release.apk
-          cp gsp/build/outputs/apk/release/gsp-release.apk out/GSP-${GITHUB_REF_NAME}-release.apk
           cd out && sha256sum *.apk > SHA256SUMS.txt
 
       - name: GitHub Release "files"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" out/*.apk out/SHA256SUMS.txt \
-            --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "Автосборка CI"
+          gh release create "${GITHUB_REF_NAME}" out/* \
+            --repo "${GITHUB_REPOSITORY}" --title "Highlight ${GITHUB_REF_NAME}" --notes "V1.0.0.0-Build 1 «Рождение» · автосборка CI"
 
       - name: HF-зеркало
         continue-on-error: true
@@ -59,9 +64,9 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           url = "https://samsa-grapegg-developer.aws-eu-west-1.turso.io/v2/pipeline"
-          ver = os.environ["GITHUB_REF_NAME"].lstrip("v")
-          sql = f"INSERT INTO highlight_versions (version, build, url, notes, created_at) VALUES ('{ver}', 0, 'https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/files/', 'CI', 0)"
-          body = json.dumps({"requests":[{"type":"execute","stmt":{"sql":sql}},{"type":"close"}]}).encode()
+          sql = "CREATE TABLE IF NOT EXISTS highlight_versions (version TEXT, build INTEGER, url TEXT, notes TEXT, created_at INTEGER)"
+          sql2 = "INSERT INTO highlight_versions (version, build, url, notes, created_at) VALUES ('" + os.environ["GITHUB_REF_NAME"].lstrip("v") + "', 1, 'https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/releases', 'CI', " + str(int(__import__('time').time()*1000)) + ")"
+          body = json.dumps({"requests":[{"type":"execute","stmt":{"sql":sql}},{"type":"execute","stmt":{"sql":sql2}},{"type":"close"}]}).encode()
           req = urllib.request.Request(url, data=body, headers={"Authorization":"Bearer "+os.environ["TURSO_JWT"],"Content-Type":"application/json"})
           urllib.request.urlopen(req, timeout=30)
           print("Turso OK")
