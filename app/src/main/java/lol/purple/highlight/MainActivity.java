@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         body.addView(seek("Сдвиг по X (dp)", (int) prefs.offsetX() + 100, -100, 100, val -> prefs.setOffsetX(val - 100)));
         body.addView(seek("Сдвиг по Y (dp)", (int) prefs.offsetY(), 0, 160, prefs::setOffsetY));
         body.addView(seek("Длительность показа (сек)", (int) (prefs.showMs() / 1000), 2, 15,
-                val -> prefs.setShowMs(val * 1000L)));
+                val -> prefs.setShowMs((long) (val * 1000))));
 
         // ===== ЗВУК И ВИБРАЦИЯ =====
         body.addView(head("Звук и вибрация"));
