@@ -11,6 +11,8 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import lol.purple.highlight.R;
+
 /** Батарея: процент в пилюле, процент+состояние в панели. */
 public class BatteryCard implements Card {
     private int pct(Context c) {
@@ -24,6 +26,8 @@ public class BatteryCard implements Card {
     public String id() { return "battery"; }
     public String title() { return "Батарея"; }
     public String compact(Context c) { return pct(c) + "%"; }
+    public int iconRes() { return R.drawable.ic_battery; }
+    public String accent() { return "#2BE07A"; }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);

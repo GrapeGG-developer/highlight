@@ -8,6 +8,8 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import lol.purple.highlight.R;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -20,6 +22,8 @@ public class ClockCard implements Card {
     public String id() { return "clock"; }
     public String title() { return "Часы"; }
     public String compact(Context c) { return t.format(new Date()); }
+    public int iconRes() { return R.drawable.ic_clock; }
+    public String accent() { return "#4F9BFF"; }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);

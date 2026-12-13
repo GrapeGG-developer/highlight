@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import lol.purple.highlight.R;
 import lol.purple.highlight.Updater;
 
 /** Обновления Highlight: текущая версия + проверка. */
@@ -15,6 +16,8 @@ public class UpdateCard implements Card {
     public String id() { return "update"; }
     public String title() { return "Обновления"; }
     public String compact(Context c) { return "v" + Updater.VERSION_NAME; }
+    public int iconRes() { return R.drawable.ic_update; }
+    public String accent() { return "#33D6FF"; }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);
