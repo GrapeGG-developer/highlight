@@ -23,13 +23,7 @@ public class BatteryCard implements Card {
 
     public String id() { return "battery"; }
     public String title() { return "Батарея"; }
-    public String compact() { return pctCache + "%"; }
-
-    private String pctCache = "--";
-
-    public void tick() { /* обновляется при показе, см. compactImpl */ }
-
-    public String compactImpl(Context c) { pctCache = pct(c) + ""; return pctCache; }
+    public String compact(Context c) { return pct(c) + "%"; }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);

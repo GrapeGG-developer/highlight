@@ -19,7 +19,7 @@ public class ClockCard implements Card {
 
     public String id() { return "clock"; }
     public String title() { return "Часы"; }
-    public String compact() { return t.format(new Date()); }
+    public String compact(Context c) { return t.format(new Date()); }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);

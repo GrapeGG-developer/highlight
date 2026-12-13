@@ -7,7 +7,7 @@ import android.view.View;
 public interface Card {
     String id();
     String title();
-    String compact();
+    String compact(Context c);
     View expanded(Context c);
     default void tick() {}
 }

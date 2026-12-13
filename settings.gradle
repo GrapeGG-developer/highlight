@@ -14,4 +14,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Highlight"
 include(":app")
-include(":gsp")

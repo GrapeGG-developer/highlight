@@ -11,7 +11,6 @@ public class CardRegistry {
         all.add(new ClockCard());
         all.add(new BatteryCard());
         all.add(new UpdateCard());
-        all.add(new GspStatusCard());
         // TODO (roadmap): CalendarCard, RecorderCard, GoogleCard, SecurityCard, XiaomiCard, MiniGameCard
     }
 

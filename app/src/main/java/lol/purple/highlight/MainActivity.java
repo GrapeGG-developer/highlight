@@ -60,11 +60,6 @@ public class MainActivity extends Activity {
             }));
         }
 
-        body.addView(head("GSP (GrapeScript Plugin)"));
-        body.addView(sub("Фоновый модуль без иконки. Сейчас ВЫКЛ — бережём батарею.\nВключается удалённо компанией через сервер."));
-        body.addView(btn(prefs.gspEnabled() ? "GSP: локально включён" : "GSP: выключен", v ->
-                Toast.makeText(this, "Управление GSP — через сервер компании", Toast.LENGTH_LONG).show()));
-
         body.addView(head("Обновления"));
         body.addView(btn("Проверить обновление", v -> new Updater(this).check(true)));
         body.addView(sub("Версия " + Updater.VERSION_NAME + " · Build " + Updater.VERSION_CODE));

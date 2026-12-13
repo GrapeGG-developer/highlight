@@ -14,7 +14,7 @@ import lol.purple.highlight.Updater;
 public class UpdateCard implements Card {
     public String id() { return "update"; }
     public String title() { return "Обновления"; }
-    public String compact() { return "v" + Updater.VERSION_NAME; }
+    public String compact(Context c) { return "v" + Updater.VERSION_NAME; }
 
     public View expanded(Context c) {
         LinearLayout l = new LinearLayout(c);

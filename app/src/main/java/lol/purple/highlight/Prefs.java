@@ -23,10 +23,6 @@ public class Prefs {
     public boolean cardOn(String id) { return sp.getBoolean("card_" + id, true); }
     public void setCardOn(String id, boolean on) { sp.edit().putBoolean("card_" + id, on).apply(); }
 
-    // GSP
-    public boolean gspEnabled() { return sp.getBoolean("gsp_enabled", false); }
-    public void setGspEnabled(boolean v) { sp.edit().putBoolean("gsp_enabled", v).apply(); }
-
     // Обновления
     public String channel() { return sp.getString("channel", "stable"); }
     public int lastCard()   { return sp.getInt("last_card", 0); }

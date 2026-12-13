@@ -46,7 +46,10 @@ public class IslandService extends Service {
         cards = new CardRegistry();
         cardIdx = prefs.lastCard();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        startForeground(1, notification());
+        if (Build.VERSION.SDK_INT >= 34)
+            startForeground(1, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else
+            startForeground(1, notification());
         buildView();
     }
 
@@ -75,7 +78,7 @@ public class IslandService extends Service {
         pillText.setTextSize(13);
         pillText.setTypeface(Typeface.DEFAULT_BOLD);
         pillText.setGravity(Gravity.CENTER);
-        pillText.setText(current().compact());
+        pillText.setText(current().compact(this));
 
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -128,7 +131,7 @@ public class IslandService extends Service {
         if (!expanded) {
             panel.setVisibility(View.GONE);
             pillText.setVisibility(View.VISIBLE);
-            pillText.setText(current().compact());
+            pillText.setText(current().compact(this));
             glass.setRadiusDp(prefs.pillH() / 2f);
             return;
         }
