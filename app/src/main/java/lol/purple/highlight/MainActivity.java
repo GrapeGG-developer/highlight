@@ -65,6 +65,12 @@ public class MainActivity extends Activity {
         prefs = new Prefs(this);
         SoundFx.init(this);
 
+        // ШЛЮЗ: Highlight не работает без активного GSP
+        if (!GspLicense.active(this)) {
+            setContentView(buildGate());
+            return;
+        }
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
         LinearLayout body = new LinearLayout(this);
@@ -167,16 +173,99 @@ public class MainActivity extends Activity {
 
         // ===== ПОДВАЛ =====
         TextView foot = new TextView(this);
-        foot.setText("Grape · Highlight V2.2.0.0-Build 5 «Свечение»\nассеты Kenney CC0 · GrapeScript — нет :)");
+        foot.setText("Grape · Highlight V2.3.0.0-Build 6 «Страж»\nассеты Kenney CC0 · GrapeScript — нет :)");
         foot.setTextSize(11); foot.setTextColor(TXT_MUT); foot.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.topMargin = dp(28); foot.setLayoutParams(flp);
+        foot.setOnClickListener(v -> hiddenAdminTap());
         body.addView(foot);
 
         setContentView(scroll);
     }
 
     private String required() { return "обязательно — иначе островок не появится"; }
+
+    // ===== ШЛЮЗ GSP =====
+
+    private View buildGate() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        body.setPadding(dp(28), dp(72), dp(28), dp(40));
+        body.setBackgroundColor(BG);
+
+        TextView logo = new TextView(this);
+        logo.setText("Highlight");
+        logo.setTextSize(30); logo.setTypeface(Typeface.DEFAULT_BOLD); logo.setTextColor(Color.WHITE);
+        logo.setOnClickListener(v -> hiddenAdminTap());
+        body.addView(logo);
+
+        TextView big = new TextView(this);
+        big.setText("Нужен GSP");
+        big.setTextSize(24); big.setTypeface(Typeface.DEFAULT_BOLD); big.setTextColor(ACCENT);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(28); big.setLayoutParams(blp);
+        body.addView(big);
+
+        String state = GspLicense.state(this);
+        String desc;
+        switch (state) {
+            case "waiting_permissions": desc = "GSP установлен, но ещё не активирован.\nВыдай все разрешения — и Highlight оживёт."; break;
+            case "disabled": desc = "GSP отключён сервером (настройка enabled=0)."; break;
+            case "missing": desc = "GSP — Grape Services Platform — сервисный слой экосистемы.\nHighlight и другие приложения Grape работают только с ним."; break;
+            default: desc = "Состояние: " + state;
+        }
+        TextView d = new TextView(this);
+        d.setText(desc);
+        d.setTextSize(13); d.setTextColor(TXT_SUB);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(10); d.setLayoutParams(dlp);
+        body.addView(d);
+
+        LinearLayout gate = section("Статус", null);
+        gate.addView(statusRow("GSP · " + state, "лицензия экосистемы Grape",
+                "active".equals(state) ? OK : 0xFFFFD24B));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        glp.topMargin = dp(22); gate.setLayoutParams(glp);
+        body.addView(gate);
+
+        body.addView(primaryBtn("Открыть GSP · Активация", v -> {
+            try {
+                Intent i = new Intent();
+                i.setClassName("lol.purple.gsp", "lol.purple.gsp.GspGateActivity");
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                Toast.makeText(this, "Сначала установи GSP-APK", Toast.LENGTH_LONG).show();
+            }
+        }));
+        body.addView(primaryBtn("Скачать GSP", v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://github.com/GrapeGG-developer/highlight/releases/latest")));
+            } catch (Exception ignored) {}
+        }));
+        body.addView(primaryBtn("Проверить снова", v -> recreate()));
+        return body;
+    }
+
+    // ===== СКРЫТАЯ КОНСОЛЬ (5 тапов) =====
+
+    private long lastAdminTap = 0;
+    private int adminTaps = 0;
+
+    private void hiddenAdminTap() {
+        long now = System.currentTimeMillis();
+        if (now - lastAdminTap > 1500) adminTaps = 0;
+        lastAdminTap = now;
+        adminTaps++;
+        if (adminTaps >= 5) {
+            adminTaps = 0;
+            try {
+                startActivity(new Intent(this, AdminActivity.class));
+            } catch (Exception ignored) {}
+        }
+    }
 
     // ===== ГЕРОЙ С ЖИВЫМ ПРЕВЬЮ =====
 

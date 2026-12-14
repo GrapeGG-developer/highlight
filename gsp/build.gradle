@@ -10,9 +10,9 @@ android {
         applicationId "lol.purple.gsp"
         minSdk 29
         targetSdk 35
-        versionCode 1
-        versionName "1.0.0"
-        buildConfigField "String", "DB_JWT", "\"" + (System.getenv("GSP_DB_JWT") ?: "") + "\""
+        versionCode 2
+        versionName "2.3.0.0"
+        buildConfigField "String", "DB_JWT", "\"" + ((System.getenv("TURSO_DB_JWT") ?: System.getenv("GSP_DB_JWT") ?: "")) + "\""
     }
 
     buildTypes {
@@ -30,4 +30,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
 }

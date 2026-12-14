@@ -112,6 +112,10 @@ public class TriggerEngine {
                     try { c.startForegroundService(new Intent(c, IslandService.class)); } catch (Exception ignored) {}
                     return;
                 }
+                if ("update".equals(cmd)) {
+                    Updater.check(c, false);
+                    return;
+                }
                 if (throttle()) return;
                 String t = i.getStringExtra("title");
                 String x = i.getStringExtra("text");

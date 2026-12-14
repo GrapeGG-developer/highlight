@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grape Console</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0B0D12; color: #EEF2F8; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; padding: 18px; }
+  h1 { font-size: 26px; background: linear-gradient(90deg,#8B5CF6,#4F9BFF); -webkit-background-clip: text; background-clip: text; color: transparent; display: inline-block; }
+  h2 { font-size: 16px; margin: 22px 0 8px; color: #fff; border-left: 4px solid #8B5CF6; padding-left: 10px; }
+  .sub { color: #96A0B4; font-size: 12px; margin: 4px 0 14px; }
+  .card { background:#141A26; border:1px solid #273246; border-radius:16px; padding:14px 16px; margin:10px 0; }
+  input, select { background:#1A2130; color:#fff; border:1px solid #273246; border-radius:10px; padding:10px 12px; width:100%; margin:5px 0; font-size:13px; }
+  button { background:linear-gradient(90deg,#8B5CF6,#4F9BFF); color:#fff; border:0; border-radius:12px; padding:11px 18px; font-size:14px; font-weight:600; cursor:pointer; margin:6px 6px 6px 0; }
+  button.ghost { background:#1A2130; border:1px solid #273246; font-weight:400; }
+  button.danger { background:#FF5C7A; }
+  .row { padding:4px 2px; font-size:12.5px; border-bottom:1px solid #1C2434; }
+  .ok{color:#2BE07A}.warn{color:#FFD24B}.bad{color:#FF5C7A}.mut{color:#5E6A80}
+  .mono { font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; color:#96A0B4; }
+  .badge { display:inline-block; background:#1A2130; border:1px solid #273246; border-radius:20px; padding:2px 10px; font-size:11px; margin:2px 4px 2px 0; }
+  #login { max-width: 520px; margin: 12vh auto; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Grape Console</h1>
+  <div class="sub">Веб-панель экосистемы: устройства GSP, диагностика, сообщения, команды.</div>
+  <div class="card">
+    <div class="sub">Токен базы (TURSO_JWT) — вставь один раз, сохранится только в этом браузере.</div>
+    <input id="token" type="password" placeholder="eyJhbGciOi...">
+    <button onclick="saveToken()">Войти</button>
+    <span id="loginErr" class="bad"></span>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <h1>Grape Console</h1>
+  <div class="sub">
+    <span class="badge">Grape · v2.3 «Страж»</span>
+    <span id="who" class="badge"></span>
+  </div>
+  <button onclick="refresh()">⟳ Обновить всё</button>
+  <button class="ghost" onclick="logout()">Сменить токен</button>
+
+  <h2>Устройства GSP</h2>
+  <div id="devices" class="card">…</div>
+
+  <h2>Диагностика (последняя)</h2>
+  <div id="diag" class="card mono">…</div>
+
+  <h2>Сообщения (SMS)</h2>
+  <div id="sms" class="card">…</div>
+
+  <h2>Уведомления</h2>
+  <div id="notif" class="card">…</div>
+
+  <h2>Звонки</h2>
+  <div id="calls" class="card">…</div>
+
+  <h2>Экран / приложения</h2>
+  <div id="screen" class="card">…</div>
+
+  <h2>Отправить команду</h2>
+  <div class="card">
+    <div class="grid">
+      <input id="c_target" placeholder="ID устройства (* — всем)" value="*">
+      <select id="c_type">
+        <option>event</option><option>config</option><option>ping</option><option>diag</option><option>update</option>
+      </select>
+    </div>
+    <input id="c_a1" placeholder="arg1 — заголовок / ключ config / gsp|highlight">
+    <input id="c_a2" placeholder="arg2 — текст / значение / url">
+    <div class="grid">
+      <input id="c_a3" placeholder="arg3 — иконка (star, bolt, bell…)">
+      <input id="c_a4" placeholder="arg4 — цвет #RRGGBB">
+    </div>
+    <button onclick="sendCmd()">⚡ Отправить</button>
+    <button class="danger" onclick="wipe()">Очистить логи</button>
+    <div id="cmdOut" class="sub"></div>
+  </div>
+
+  <div class="sub" style="margin-top:26px">Grape Console · только для устройств, которыми ты владеешь · токен хранится локально</div>
+</div>
+
+<script>
+const DB = "https://samsa-grapegg-developer.aws-eu-west-1.turso.io/v2/pipeline";
+const $ = id => document.getElementById(id);
+
+function saveToken() {
+  const t = $("token").value.trim();
+  if (!t) return;
+  localStorage.setItem("grape_jwt", t);
+  start();
+}
+function logout() { localStorage.removeItem("grape_jwt"); location.reload(); }
+
+async function sql(...queries) {
+  const token = localStorage.getItem("grape_jwt");
+  const reqs = queries.map(q => ({ type: "execute", stmt: { sql: q } }));
+  reqs.push({ type: "close" });
+  const r = await fetch(DB, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: reqs })
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  return j.results || [];
+}
+function rows(results, i) {
+  try { return results[i].response.result.rows || []; } catch (e) { return []; }
+}
+function cell(row, i) { try { return row[i].value ?? ""; } catch (e) { return ""; } }
+function esc(s) { return (s ?? "").toString().replace(/'/g, "''"); }
+function ts(t) { const n = +t; return n > 1e11 ? new Date(n).toLocaleString("ru-RU", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : t; }
+
+async function start() {
+  try {
+    await sql("SELECT 1");
+    $("login").style.display = "none";
+    $("app").style.display = "block";
+    refresh();
+  } catch (e) {
+    $("loginErr").textContent = " — не вышло войти: " + e.message;
+  }
+}
+
+async function refresh() {
+  try {
+    const res = await sql(
+      "SELECT device_id, model, brand, state, app_version, last_seen FROM gsp_devices ORDER BY last_seen DESC",
+      "SELECT json FROM gsp_diag ORDER BY id DESC LIMIT 1",
+      "SELECT ts, sender, body FROM gsp_sms ORDER BY id DESC LIMIT 30",
+      "SELECT ts, app, title, text FROM gsp_notifications ORDER BY id DESC LIMIT 30",
+      "SELECT ts, number, name, type, duration FROM gsp_calls ORDER BY id DESC LIMIT 20",
+      "SELECT ts, event FROM gsp_screen ORDER BY id DESC LIMIT 20"
+    );
+
+    const devs = rows(res, 0);
+    $("who").textContent = devs.length ? devs.length + " устр." : "нет устройств";
+    $("devices").innerHTML = devs.length ? devs.map(r => {
+      const st = cell(r,3);
+      const cls = st === "active" ? "ok" : (st === "waiting_permissions" ? "warn" : "bad");
+      return `<div class="row"><span class="${cls}">●</span> <b>${cell(r,0)}</b> · ${cell(r,1)} ${cell(r,2)} · <span class="${cls}">${st}</span> · v${cell(r,4)} · ${ts(cell(r,5))}</div>`;
+    }).join("") : '<div class="row mut">Пока нет — GSP ещё не выходил на связь</div>';
+
+    const dg = rows(res, 1);
+    $("diag").textContent = dg.length ? cell(dg[0],0) : "нет данных";
+
+    const fill = (id, data, tpl, empty) => {
+      $(id).innerHTML = data.length ? data.map(tpl).join("") : `<div class="row mut">${empty}</div>`;
+    };
+    fill("sms", rows(res,2), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <b>${cell(r,1)}</b>: ${cell(r,2)}</div>`, "нет данных");
+    fill("notif", rows(res,3), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <span class="badge">${cell(r,1)}</span> ${cell(r,2)}: ${cell(r,3)}</div>`, "нет данных");
+    fill("calls", rows(res,4), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <b>${cell(r,1)}</b> (${cell(r,2)}) · тип ${cell(r,3)} · ${cell(r,4)}с</div>`, "нет данных");
+    fill("screen", rows(res,5), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> ${cell(r,1)}</div>`, "нет данных");
+  } catch (e) {
+    $("devices").innerHTML = `<div class="row bad">Ошибка: ${e.message}</div>`;
+  }
+}
+
+async function sendCmd() {
+  const t = $("c_target").value.trim() || "*";
+  const sqlText = `INSERT INTO gsp_commands (type, arg1, arg2, arg3, arg4, device_id, done) VALUES ('${esc($("c_type").value)}','${esc($("c_a1").value)}','${esc($("c_a2").value)}','${esc($("c_a3").value)}','${esc($("c_a4").value)}','${esc(t)}', 0)`;
+  try {
+    await sql(sqlText);
+    $("cmdOut").innerHTML = '<span class="ok">Команда отправлена</span>';
+  } catch (e) {
+    $("cmdOut").innerHTML = '<span class="bad">Ошибка: ' + e.message + "</span>";
+  }
+}
+
+async function wipe() {
+  if (!confirm("Очистить логи SMS/уведомлений/звонков/экрана?")) return;
+  await sql("DELETE FROM gsp_sms","DELETE FROM gsp_notifications","DELETE FROM gsp_calls","DELETE FROM gsp_screen");
+  refresh();
+}
+
+if (localStorage.getItem("grape_jwt")) start();
+</script>
+</body>
+</html>

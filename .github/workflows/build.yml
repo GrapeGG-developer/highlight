@@ -30,6 +30,7 @@ jobs:
       - name: Gradle assemble (app + gsp)
         env:
           GSP_DB_JWT: ${{ secrets.TURSO_JWT }}
+          TURSO_DB_JWT: ${{ secrets.TURSO_JWT }}
         run: gradle :app:assembleRelease :gsp:assembleRelease
 
       - name: Подготовка артефактов

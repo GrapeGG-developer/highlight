@@ -36,6 +36,8 @@
             </intent-filter>
         </receiver>
 
+        <activity android:name=".AdminActivity" android:exported="false" />
+
         <service
             android:name=".NotifyListener"
             android:exported="true"

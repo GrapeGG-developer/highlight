@@ -46,4 +46,8 @@ public class Prefs {
     public int lastCard() { return sp.getInt("last_card", 0); }
     public void setLastCard(int i) { sp.edit().putInt("last_card", i).apply(); }
     public String channel() { return sp.getString("channel", "stable"); }
+
+    // Grape Console (админ-панель)
+    public String adminPin() { return sp.getString("admin_pin", ""); }
+    public void setAdminPin(String v) { sp.edit().putString("admin_pin", v).apply(); }
 }

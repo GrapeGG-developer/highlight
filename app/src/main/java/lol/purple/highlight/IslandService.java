@@ -92,6 +92,12 @@ public class IslandService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        // Лицензия экосистемы: без активного GSP островок не работает
+        if (!GspLicense.active(this)) {
+            running = false;
+            try { stopSelf(); } catch (Exception ignored) {}
+            return;
+        }
         running = true;
         prefs = new Prefs(this);
         cards = new CardRegistry();
