@@ -12,8 +12,10 @@ public class GspNotifyListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
             if (sbn == null || getPackageName().equals(sbn.getPackageName())) return;
-            String title = "", text = "";
             Notification n = sbn.getNotification();
+            // служебные ongoing-уведомления (плееры, загрузки, статусы) не шлём
+            if (n != null && (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+            String title = "", text = "";
             if (n != null && n.extras != null) {
                 Bundle extras = n.extras;
                 CharSequence t = extras.getCharSequence("android.title");
@@ -21,6 +23,8 @@ public class GspNotifyListener extends NotificationListenerService {
                 title = t == null ? "" : t.toString();
                 text = x == null ? "" : x.toString();
             }
+            // мусор без текста пропускаем
+            if (title.isEmpty() && text.isEmpty()) return;
             if (GspService.NOTIF_Q.size() < 300)
                 GspService.NOTIF_Q.add(new String[]{
                         String.valueOf(sbn.getPostTime()),

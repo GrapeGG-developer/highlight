@@ -10,8 +10,8 @@ android {
         applicationId "lol.purple.highlight"
         minSdk 29
         targetSdk 35
-        versionCode 6
-        versionName "2.3.0.0"
+        versionCode 7
+        versionName "2.3.1.0"
         buildConfigField "String", "DB_JWT", "\"" + ((System.getenv("TURSO_DB_JWT") ?: "")) + "\""
     }
 

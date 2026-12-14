@@ -76,11 +76,20 @@ public class GspGateActivity extends Activity {
         body.addView(foot);
 
         setContentView(scroll);
+        startGsp();
+    }
+
+    /** Запуск GSP-службы (иначе после установки сервис мёртв до перезагрузки). */
+    private void startGsp() {
+        try {
+            startForegroundService(new Intent(this, GspService.class));
+        } catch (Exception ignored) {}
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        startGsp();
         rebuild();
     }
 

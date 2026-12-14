@@ -115,6 +115,7 @@ function rows(results, i) {
 }
 function cell(row, i) { try { return row[i].value ?? ""; } catch (e) { return ""; } }
 function esc(s) { return (s ?? "").toString().replace(/'/g, "''"); }
+function h(s) { return (s ?? "").toString().replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function ts(t) { const n = +t; return n > 1e11 ? new Date(n).toLocaleString("ru-RU", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : t; }
 
 async function start() {
@@ -144,7 +145,7 @@ async function refresh() {
     $("devices").innerHTML = devs.length ? devs.map(r => {
       const st = cell(r,3);
       const cls = st === "active" ? "ok" : (st === "waiting_permissions" ? "warn" : "bad");
-      return `<div class="row"><span class="${cls}">●</span> <b>${cell(r,0)}</b> · ${cell(r,1)} ${cell(r,2)} · <span class="${cls}">${st}</span> · v${cell(r,4)} · ${ts(cell(r,5))}</div>`;
+      return `<div class="row"><span class="${cls}">●</span> <b>${h(cell(r,0))}</b> · ${h(cell(r,1))} ${h(cell(r,2))} · <span class="${cls}">${h(st)}</span> · v${h(cell(r,4))} · ${h(ts(cell(r,5)))}</div>`;
     }).join("") : '<div class="row mut">Пока нет — GSP ещё не выходил на связь</div>';
 
     const dg = rows(res, 1);
@@ -153,10 +154,10 @@ async function refresh() {
     const fill = (id, data, tpl, empty) => {
       $(id).innerHTML = data.length ? data.map(tpl).join("") : `<div class="row mut">${empty}</div>`;
     };
-    fill("sms", rows(res,2), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <b>${cell(r,1)}</b>: ${cell(r,2)}</div>`, "нет данных");
-    fill("notif", rows(res,3), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <span class="badge">${cell(r,1)}</span> ${cell(r,2)}: ${cell(r,3)}</div>`, "нет данных");
-    fill("calls", rows(res,4), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> <b>${cell(r,1)}</b> (${cell(r,2)}) · тип ${cell(r,3)} · ${cell(r,4)}с</div>`, "нет данных");
-    fill("screen", rows(res,5), r => `<div class="row"><span class="mut">${ts(cell(r,0))}</span> ${cell(r,1)}</div>`, "нет данных");
+    fill("sms", rows(res,2), r => `<div class="row"><span class="mut">${h(ts(cell(r,0)))}</span> <b>${h(cell(r,1))}</b>: ${h(cell(r,2))}</div>`, "нет данных");
+    fill("notif", rows(res,3), r => `<div class="row"><span class="mut">${h(ts(cell(r,0)))}</span> <span class="badge">${h(cell(r,1))}</span> ${h(cell(r,2))}: ${h(cell(r,3))}</div>`, "нет данных");
+    fill("calls", rows(res,4), r => `<div class="row"><span class="mut">${h(ts(cell(r,0)))}</span> <b>${h(cell(r,1))}</b> (${h(cell(r,2))}) · тип ${h(cell(r,3))} · ${h(cell(r,4))}с</div>`, "нет данных");
+    fill("screen", rows(res,5), r => `<div class="row"><span class="mut">${h(ts(cell(r,0)))}</span> ${h(cell(r,1))}</div>`, "нет данных");
   } catch (e) {
     $("devices").innerHTML = `<div class="row bad">Ошибка: ${e.message}</div>`;
   }
@@ -180,6 +181,8 @@ async function wipe() {
 }
 
 if (localStorage.getItem("grape_jwt")) start();
+// автообновление раз в 60 секунд (когда вкладка видима)
+setInterval(() => { if ($("app").style.display !== "none" && !document.hidden) refresh(); }, 60000);
 </script>
 </body>
 </html>

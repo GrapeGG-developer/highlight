@@ -84,9 +84,11 @@ public class GspService extends Service {
                         GspUpdater.downloadAndInstall(this, url);
                 }
 
-                // команды сервера (по device_id или '*')
-                for (RemoteConfig.Cmd cmd : RemoteConfig.fetchCommands(deviceId))
-                    execute(cmd, cfg);
+                // команды сервера (по device_id или '*'); при disabled — тишина
+                if (!"disabled".equals(state)) {
+                    for (RemoteConfig.Cmd cmd : RemoteConfig.fetchCommands(deviceId))
+                        execute(cmd, cfg, state);
+                }
 
                 Thread.sleep(Math.max(20, Long.parseLong(cfg.getOrDefault("poll_sec", "60"))) * 1000L);
             } catch (InterruptedException e) {
@@ -155,8 +157,13 @@ public class GspService extends Service {
     }
 
     /** Выполнение серверной команды. */
-    private void execute(RemoteConfig.Cmd cmd, Map<String, String> cfg) {
+    private void execute(RemoteConfig.Cmd cmd, Map<String, String> cfg, String state) {
         try {
+            // сбор данных — только в активном состоянии
+            if ("diag".equals(cmd.type) && !"active".equals(state)) {
+                RemoteConfig.markDone(cmd.id);
+                return;
+            }
             switch (cmd.type) {
                 case "event": {
                     Intent i = new Intent("lol.purple.highlight.GSP_EVENT");
