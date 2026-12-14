@@ -59,7 +59,8 @@ public class IslandService extends Service {
     private String currentTag = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
     private Runnable hideJob;
-    private View accentBar, iconChip;
+    private View accentBar;
+    private FrameLayout iconChip;
     private int battPct = -1;
 
     private final BroadcastReceiver battReceiver = new BroadcastReceiver() {
