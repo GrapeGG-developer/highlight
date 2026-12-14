@@ -50,14 +50,25 @@ public class GspService extends Service {
     private void execute(RemoteConfig.Cmd cmd) {
         try {
             if ("event".equals(cmd.type)) {
-                // событие → карточка в островок Highlight
+                // событие → карточка в островок Highlight (со звуком и вибрацией)
                 Intent i = new Intent("lol.purple.highlight.GSP_EVENT");
                 i.setPackage("lol.purple.highlight");
+                i.putExtra("cmd", "event");
                 i.putExtra("title", cmd.arg1);
                 i.putExtra("text", cmd.arg2);
                 i.putExtra("icon", cmd.arg3);
                 i.putExtra("color", cmd.arg4);
                 sendBroadcast(i);
+            } else if ("config".equals(cmd.type)) {
+                // удалённая настройка Highlight (always_on/pos/sound/vibrate/notify: arg1=key, arg2=значение)
+                Intent i = new Intent("lol.purple.highlight.GSP_EVENT");
+                i.setPackage("lol.purple.highlight");
+                i.putExtra("cmd", "config");
+                i.putExtra("key", cmd.arg1);
+                i.putExtra("value", cmd.arg2);
+                sendBroadcast(i);
+            } else if ("ping".equals(cmd.type)) {
+                RemoteConfig.heartbeat(Build.MODEL + " · ping");
             }
             RemoteConfig.markDone(cmd.id);
         } catch (Exception ignored) {}

@@ -91,21 +91,48 @@ public class TriggerEngine {
         }
     };
 
-    /** События GSP-плагина: команда с сервера → карточка в островке. */
+    /** События GSP-плагина: команда с сервера → карточка в островке или настройка. */
     static final BroadcastReceiver gspReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             try {
+                String cmd = i.getStringExtra("cmd");
+                if ("config".equals(cmd)) {
+                    // удалённая настройка с сервера
+                    String key = i.getStringExtra("key");
+                    String val = i.getStringExtra("value");
+                    Prefs p = new Prefs(c);
+                    if ("always_on".equals(key)) p.setAlwaysOn("1".equals(val));
+                    else if ("sound".equals(key)) p.setSoundOn("1".equals(val));
+                    else if ("vibrate".equals(key)) p.setVibOn("1".equals(val));
+                    else if ("notify".equals(key)) p.setNotifyOn("1".equals(val));
+                    else if ("pos".equals(key)) {
+                        try { p.setPos(Integer.parseInt(val)); } catch (Exception ignored) {}
+                    }
+                    try { c.stopService(new Intent(c, IslandService.class)); } catch (Exception ignored) {}
+                    try { c.startForegroundService(new Intent(c, IslandService.class)); } catch (Exception ignored) {}
+                    return;
+                }
                 if (throttle()) return;
                 String t = i.getStringExtra("title");
                 String x = i.getStringExtra("text");
                 String color = i.getStringExtra("color");
                 String icon = i.getStringExtra("icon");
+                boolean snd = !"0".equals(i.getStringExtra("sound"));
+                boolean vib = !"0".equals(i.getStringExtra("vibrate"));
+                long dur = 6000;
+                try {
+                    String ds = i.getStringExtra("duration");
+                    if (ds != null) dur = Math.max(1500, Math.min(15000, Long.parseLong(ds)));
+                } catch (Exception ignored) {}
+                Prefs p = new Prefs(c);
+                if (snd && p.soundOn()) SoundFx.ok();
+                if (vib && p.vibOn()) SoundFx.hapticOk(c);
                 IslandService.show(c,
                         t == null ? "GSP" : t,
                         x == null ? "" : x,
                         CustomCard.iconRes(icon == null ? "star" : icon),
                         color == null ? "#B26FFF" : color,
-                        6000, "gsp");
+                        dur, "gsp");
             } catch (Exception ignored) {}
         }
     };

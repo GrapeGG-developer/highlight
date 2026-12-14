@@ -6,11 +6,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -56,6 +59,20 @@ public class IslandService extends Service {
     private String currentTag = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
     private Runnable hideJob;
+    private View accentBar, iconChip;
+    private int battPct = -1;
+
+    private final BroadcastReceiver battReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { onBattery(i); }
+    };
+
+    private void onBattery(Intent i) {
+        try {
+            int lvl = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int sc = Math.max(1, i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+            battPct = lvl >= 0 ? lvl * 100 / sc : -1;
+        } catch (Exception ignored) {}
+    }
 
     /** Показать событие в островке (безопасно). */
     public static void show(Context c, String t, String x, int iconRes, String color, long autoHideMs, String tag) {
@@ -87,6 +104,12 @@ public class IslandService extends Service {
         } catch (Exception ignored) {}
         buildView();
         TriggerEngine.start(this);
+        try {
+            IntentFilter bf = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            Intent bs = registerReceiver(null, bf);
+            if (bs != null) onBattery(bs);
+            registerReceiver(battReceiver, bf);
+        } catch (Exception ignored) {}
     }
 
     private Notification notification() {
@@ -113,18 +136,26 @@ public class IslandService extends Service {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding((int)(14*d), 0, (int)(16*d), 0);
         icon = new ImageView(this);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams((int)(28*d), (int)(28*d));
-        ilp.rightMargin = (int)(10*d);
-        icon.setLayoutParams(ilp);
+        icon.setLayoutParams(new FrameLayout.LayoutParams((int)(18*d), (int)(18*d), Gravity.CENTER));
+        iconChip = new FrameLayout(this);
+        iconChip.addView(icon);
         LinearLayout txtCol = new LinearLayout(this);
         txtCol.setOrientation(LinearLayout.VERTICAL);
         title = new TextView(this);
-        title.setTextSize(13); title.setTypeface(Typeface.DEFAULT_BOLD); title.setTextColor(Color.WHITE);
+        title.setTextSize(14); title.setTypeface(Typeface.DEFAULT_BOLD); title.setTextColor(Color.WHITE);
         text = new TextView(this);
-        text.setTextSize(11); text.setTextColor(Color.argb(210,255,255,255));
+        text.setTextSize(12); text.setTextColor(Color.argb(215,255,255,255));
         text.setMaxLines(1);
         txtCol.addView(title); txtCol.addView(text);
-        row.addView(icon);
+        accentBar = new View(this);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams((int)(3*d), (int)(30*d));
+        blp.rightMargin = (int)(10*d);
+        accentBar.setLayoutParams(blp);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams((int)(30*d), (int)(30*d));
+        clp.rightMargin = (int)(10*d);
+        applyAccent("#6FC8FF");
+        row.addView(accentBar);
+        row.addView(iconChip, clp);
         row.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         panel = new LinearLayout(this);
@@ -223,12 +254,37 @@ public class IslandService extends Service {
                 panel.addView(panelHint);
             } else {
                 glass.setRadiusDp(side ? 24 : 25);
+                applyAccent(current().accent());
             }
             if (root != null && root.getWindowToken() != null) wm.updateViewLayout(root, makeParams());
         } catch (Exception ignored) {}
     }
 
     private float d() { return getResources().getDisplayMetrics().density; }
+
+    /** Акцентная подсветка островка (цветная полоса + чип иконки) — безопасный парсинг. */
+    private void applyAccent(String colorSafe) {
+        int c;
+        try {
+            c = Color.parseColor(colorSafe == null ? "#6FC8FF" : colorSafe);
+        } catch (Exception e) {
+            c = Color.parseColor("#6FC8FF");
+        }
+        try {
+            if (accentBar != null) {
+                GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{c, Color.argb(25, Color.red(c), Color.green(c), Color.blue(c))});
+                g.setCornerRadius(4 * d());
+                accentBar.setBackground(g);
+            }
+            if (iconChip != null) {
+                GradientDrawable g = new GradientDrawable();
+                g.setCornerRadius(10 * d());
+                g.setColor(Color.argb(45, Color.red(c), Color.green(c), Color.blue(c)));
+                iconChip.setBackground(g);
+            }
+        } catch (Exception ignored) {}
+    }
 
     private Card current() {
         try { return cards.all().get(((cardIdx % cards.all().size()) + cards.all().size()) % cards.all().size()); }
@@ -241,8 +297,9 @@ public class IslandService extends Service {
             visible = true;
             currentTag = null;
             icon.setImageResource(R.drawable.ic_clock);
+            applyAccent("#6FC8FF");
             title.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
-            text.setText("Готов к событиям");
+            text.setText((battPct >= 0 ? battPct + "% · " : "") + "Готов к событиям");
             root.setVisibility(View.VISIBLE);
             root.setAlpha(1f);
             root.setTranslationX(0); root.setTranslationY(0);
@@ -262,6 +319,7 @@ public class IslandService extends Service {
                 final long hideMs = i.getLongExtra("hide", prefs.showMs());
                 currentTag = i.getStringExtra("tag");
                 icon.setImageResource(ic);
+                applyAccent(color);
                 title.setText(t);
                 text.setText(x == null ? "" : x);
                 try { glass.setAccent(Color.parseColor(color)); } catch (Exception e) { glass.setAccent(Color.parseColor("#6FC8FF")); }
@@ -330,7 +388,8 @@ public class IslandService extends Service {
                     if (visible && !expanded) {
                         if (currentTag == null && prefs.alwaysOn()) {
                             title.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
-                            text.setText(current().compact(IslandService.this) + " · готов");
+                            text.setText(current().compact(IslandService.this)
+                                    + (battPct >= 0 ? " · " + battPct + "%" : "") + " · готов");
                         }
                     }
                 } catch (Exception ignored) {}
