@@ -117,7 +117,7 @@ public class GspGateActivity extends Activity {
             rows.addView(permRow("Слушатель уведомлений", "зеркало сообщений из мессенджеров", Permissions.listener(this),
                     v -> startActivitySafe(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))));
             rows.addView(permRow("Доступ к статистике", "видимость переднего приложения", Permissions.usage(this),
-                    v -> startActivitySafe(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))));
+                    v -> openUsageSettings()));
         } catch (Exception ignored) {}
     }
 
@@ -125,6 +125,30 @@ public class GspGateActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 23) requestPermissions(perms, 1);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Открытие «Статистика использования» со страховкой: стандартный экран → appops →
+     * карточка приложения. На Poco/HyperOS список часто пуст без PACKAGE_USAGE_STATS.
+     */
+    private void openUsageSettings() {
+        Intent[] tries = {
+                new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+                new Intent("android.settings.APP_OPS_SETTINGS"),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))
+        };
+        for (Intent i : tries) {
+            try {
+                if (i.resolveActivity(getPackageManager()) != null) {
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    Toast.makeText(this, "Найди GSP в списке и включи доступ", Toast.LENGTH_LONG).show();
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, "Настройки → Конфиденциальность → Спец. доступ → Статистика использования → GSP",
+                Toast.LENGTH_LONG).show();
     }
 
     private void startActivitySafe(Intent i) {

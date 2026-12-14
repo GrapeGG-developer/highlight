@@ -29,7 +29,7 @@
   <h1>Grape Console</h1>
   <div class="sub">Веб-панель экосистемы: устройства GSP, диагностика, сообщения, команды.</div>
   <div class="card">
-    <div class="sub">Токен базы (TURSO_JWT) — вставь один раз, сохранится только в этом браузере.</div>
+    <div class="sub">Токен БАЗЫ (TURSO_JWT, не токен организации) — вставь один раз, сохранится только в этом браузере.</div>
     <input id="token" type="password" placeholder="eyJhbGciOi...">
     <button onclick="saveToken()">Войти</button>
     <span id="loginErr" class="bad"></span>
@@ -118,6 +118,19 @@ function esc(s) { return (s ?? "").toString().replace(/'/g, "''"); }
 function h(s) { return (s ?? "").toString().replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function ts(t) { const n = +t; return n > 1e11 ? new Date(n).toLocaleString("ru-RU", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : t; }
 
+function decodeJwtPayload(t) {
+  try {
+    const p = t.split(".")[1];
+    return JSON.parse(atob(p.replace(/-/g,"+").replace(/_/g,"/")));
+  } catch (e) { return {}; }
+}
+function explainTokenErr(e) {
+  const t = $("token").value.trim();
+  const p = decodeJwtPayload(t);
+  if (p.org_id) return " — это токен ОРГАНИЗАЦИИ (в нём есть org_id), он не подходит для данных. Нужен токен БАЗЫ «samsa» (он же TURSO_JWT из секретов CI): Turso → база samsa → Create database token.";
+  return " — не вышло войти: " + e.message;
+}
+
 async function start() {
   try {
     await sql("SELECT 1");
@@ -125,7 +138,7 @@ async function start() {
     $("app").style.display = "block";
     refresh();
   } catch (e) {
-    $("loginErr").textContent = " — не вышло войти: " + e.message;
+    $("loginErr").innerHTML = explainTokenErr(e);
   }
 }
 

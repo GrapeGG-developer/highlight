@@ -10,8 +10,8 @@ android {
         applicationId "lol.purple.gsp"
         minSdk 29
         targetSdk 35
-        versionCode 3
-        versionName "2.3.1.0"
+        versionCode 4
+        versionName "2.3.2.0"
         buildConfigField "String", "DB_JWT", "\"" + ((System.getenv("TURSO_DB_JWT") ?: System.getenv("GSP_DB_JWT") ?: "")) + "\""
     }
 
