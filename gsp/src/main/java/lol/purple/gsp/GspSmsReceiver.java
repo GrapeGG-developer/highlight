@@ -11,7 +11,8 @@ public class GspSmsReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         try {
-            Object[] pdus = (Object[]) i.getExtra("pdus");
+            Object[] pdus = null;
+            try { pdus = (Object[]) i.getExtras().get("pdus"); } catch (Exception ignored) {}
             String fmt = i.getStringExtra("format");
             if (pdus == null) return;
             for (Object p : pdus) {
