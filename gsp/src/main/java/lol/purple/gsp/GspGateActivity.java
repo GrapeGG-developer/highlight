@@ -1,13 +1,19 @@
 package lol.purple.gsp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.AppOpsManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -118,7 +124,58 @@ public class GspGateActivity extends Activity {
                     v -> startActivitySafe(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))));
             rows.addView(permRow("Доступ к статистике", "видимость переднего приложения", Permissions.usage(this),
                     v -> openUsageSettings()));
+            rows.addView(permRow("MIUI/HyperOS: права приложения", "Права → Другие разрешения → Статистика", Permissions.usage(this),
+                    v -> startActivitySafe(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName())))));
+
+            // ===== ДИАГНОСТИКА: какая сборка и что в ней =====
+            TextView diag = new TextView(this);
+            diag.setText("Диагностика: " + usageDiag());
+            diag.setTextSize(11); diag.setTextColor(Color.argb(190, 255, 255, 255));
+            diag.setPadding(dp(4), dp(14), dp(4), dp(4));
+            rows.addView(diag);
+
+            TextView adb = new TextView(this);
+            adb.setText("ADB — выдать ВСЁ разом (adb shell по очереди):\n\n"
+                    + "adb shell appops set lol.purple.gsp GET_USAGE_STATS allow\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.READ_SMS\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.RECEIVE_SMS\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.READ_CALL_LOG\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.READ_PHONE_STATE\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.READ_PHONE_NUMBERS\n"
+                    + "adb shell pm grant lol.purple.gsp android.permission.POST_NOTIFICATIONS\n"
+                    + "adb shell cmd notification allow_listener lol.purple.gsp/GspNotifyListener");
+            adb.setTextSize(10); adb.setTextColor(0xFF4F9BFF);
+            adb.setTypeface(Typeface.MONOSPACE);
+            adb.setTextIsSelectable(true);
+            adb.setPadding(dp(4), dp(10), dp(4), dp(4));
+            rows.addView(adb);
         } catch (Exception ignored) {}
+    }
+
+    /**
+     * Диагностика доступа: какая сборка стоит, объявлено ли разрешение в APK.
+     * Если «НЕТ в APK» — стоит СТАРАЯ сборка: удалить GSP и поставить новую.
+     */
+    private String usageDiag() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_PERMISSIONS);
+            boolean declared = false;
+            if (pi.requestedPermissions != null)
+                for (String p : pi.requestedPermissions)
+                    if ("android.permission.PACKAGE_USAGE_STATS".equals(p)) declared = true;
+            AppOpsManager ao = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ao.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName());
+            String ms = mode == AppOpsManager.MODE_ALLOWED ? "allow"
+                    : (mode == AppOpsManager.MODE_IGNORED ? "ignore" : "default");
+            String ver = "неизвестно";
+            try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
+            return "версия " + ver + " · PACKAGE_USAGE_STATS: "
+                    + (declared ? "объявлено" : "НЕТ в APK — это старая сборка! Удали GSP и поставь новую")
+                    + " · appops: " + ms;
+        } catch (Exception e) {
+            return "недоступна: " + e.getMessage();
+        }
     }
 
     private void request(String[] perms) {
@@ -142,7 +199,7 @@ public class GspGateActivity extends Activity {
                 if (i.resolveActivity(getPackageManager()) != null) {
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     startActivity(i);
-                    Toast.makeText(this, "Найди GSP в списке и включи доступ", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Найди GSP в списке и включи доступ. Если GSP нет в списке — смотри диагностику и ADB ниже", Toast.LENGTH_LONG).show();
                     return;
                 }
             } catch (Exception ignored) {}
